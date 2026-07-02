@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bybit Bot Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0d0f14;
+    --surface: #151820;
+    --border: #1e2330;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --green: #22c55e;
+    --red: #ef4444;
+    --blue: #3b82f6;
+    --yellow: #f59e0b;
+    --accent: #6366f1;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+    font-size: 13px;
+    min-height: 100vh;
+    padding: 20px;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 24px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .logo { font-size: 18px; font-weight: 700; letter-spacing: -0.5px; color: var(--text); }
+  .logo span { color: var(--accent); }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green);
+    display: inline-block; margin-right: 6px; animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+  .status { color: var(--muted); font-size: 12px; }
+  .last-update { color: var(--muted); font-size: 11px; }
+
+  .grid-4 { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; margin-bottom: 16px; }
+  .grid-2 { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; margin-bottom: 16px; }
+  @media(max-width:900px){ .grid-4{grid-template-columns:repeat(2,1fr)} .grid-2{grid-template-columns:1fr} }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+  }
+  .card-label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .8px; margin-bottom: 8px; }
+  .card-value { font-size: 26px; font-weight: 700; letter-spacing: -1px; }
+  .card-sub { color: var(--muted); font-size: 11px; margin-top: 4px; }
+  .green { color: var(--green); }
+  .red { color: var(--red); }
+  .blue { color: var(--blue); }
+  .yellow { color: var(--yellow); }
+
+  .chart-card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+  .chart-title { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .8px; margin-bottom: 12px; }
+  canvas { max-height: 220px; }
+
+  table { width: 100%; border-collapse: collapse; }
+  thead tr { border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .6px;
+       text-align: left; padding: 8px 6px; font-weight: 400; }
+  td { padding: 9px 6px; border-bottom: 1px solid #1a1f2e; font-size: 12px; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: #1a1f2e; }
+  .badge {
+    display: inline-block; padding: 2px 7px; border-radius: 4px;
+    font-size: 10px; font-weight: 600; letter-spacing: .5px;
+  }
+  .badge-buy { background: rgba(34,197,94,.15); color: var(--green); }
+  .badge-sell { background: rgba(239,68,68,.15); color: var(--red); }
+  .badge-open { background: rgba(99,102,241,.15); color: var(--accent); }
+
+  .empty { text-align: center; color: var(--muted); padding: 40px; }
+
+  .upload-area {
+    border: 1px dashed var(--border);
+    border-radius: 8px;
+    padding: 20px;
+    text-align: center;
+    color: var(--muted);
+    cursor: pointer;
+    transition: border-color .2s;
+    margin-bottom: 16px;
+  }
+  .upload-area:hover { border-color: var(--accent); }
+  .upload-area input { display: none; }
+  .btn {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    padding: 8px 16px;
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    margin: 4px;
+  }
+  .btn:hover { opacity: .85; }
+  .btn-ghost { background: transparent; border: 1px solid var(--border); color: var(--muted); }
+  .section-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo"><span>▸</span> Bybit Bot Dashboard</div>
+  <div>
+    <span class="status"><span class="status-dot" id="statusDot"></span><span id="statusText">Загрузка...</span></span>
+    <div class="last-update" id="lastUpdate"></div>
+  </div>
+</header>
+
+<!-- Загрузка файлов -->
+<div class="card" style="margin-bottom:16px">
+  <div class="card-label">Загрузить данные с сервера</div>
+  <div style="margin-top:10px; color:var(--muted); font-size:12px; margin-bottom:12px">
+    Скопируйте <code style="color:var(--accent)">logs/trades.json</code> и <code style="color:var(--accent)">logs/state.json</code> с вашего VPS и загрузите сюда.
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <label class="btn">
+      📊 trades.json
+      <input type="file" accept=".json" onchange="loadFile(event,'trades')">
+    </label>
+    <label class="btn btn-ghost">
+      💾 state.json
+      <input type="file" accept=".json" onchange="loadFile(event,'state')">
+    </label>
+    <button class="btn btn-ghost" onclick="loadDemo()">▶ Demo-данные</button>
+  </div>
+</div>
+
+<!-- Метрики -->
+<div class="grid-4">
+  <div class="card">
+    <div class="card-label">Equity</div>
+    <div class="card-value" id="metEquity">—</div>
+    <div class="card-sub" id="metEquitySub"></div>
+  </div>
+  <div class="card">
+    <div class="card-label">PnL сегодня</div>
+    <div class="card-value" id="metPnl">—</div>
+    <div class="card-sub" id="metPnlSub"></div>
+  </div>
+  <div class="card">
+    <div class="card-label">Всего сделок</div>
+    <div class="card-value blue" id="metTrades">—</div>
+    <div class="card-sub" id="metTradesSub"></div>
+  </div>
+  <div class="card">
+    <div class="card-label">Winrate</div>
+    <div class="card-value" id="metWinrate">—</div>
+    <div class="card-sub" id="metWinrateSub"></div>
+  </div>
+</div>
+
+<!-- Графики -->
+<div class="grid-2">
+  <div class="chart-card">
+    <div class="chart-title">Кривая баланса (equity)</div>
+    <canvas id="chartEquity"></canvas>
+  </div>
+  <div class="chart-card">
+    <div class="chart-title">PnL по сделкам</div>
+    <canvas id="chartPnl"></canvas>
+  </div>
+</div>
+
+<!-- Статистика по стратегиям и парам -->
+<div class="grid-2" style="margin-bottom:16px">
+  <div class="card">
+    <div class="section-header">
+      <div class="card-label" style="margin:0">По стратегиям</div>
+    </div>
+    <table id="tableStrategies"><tbody><tr><td class="empty">Нет данных</td></tr></tbody></table>
+  </div>
+  <div class="card">
+    <div class="section-header">
+      <div class="card-label" style="margin:0">По парам</div>
+    </div>
+    <table id="tableSymbols"><tbody><tr><td class="empty">Нет данных</td></tr></tbody></table>
+  </div>
+</div>
+
+<!-- История сделок -->
+<div class="card">
+  <div class="section-header">
+    <div class="card-label" style="margin:0">История сделок</div>
+    <div id="tradesCount" style="color:var(--muted);font-size:11px"></div>
+  </div>
+  <div style="overflow-x:auto">
+    <table>
+      <thead>
+        <tr>
+          <th>Время</th>
+          <th>Пара</th>
+          <th>Сторона</th>
+          <th>Стратегия</th>
+          <th>Qty</th>
+          <th>Вход</th>
+          <th>Закрытие</th>
+          <th>Notional</th>
+          <th>SL</th>
+          <th>TP</th>
+          <th>PnL</th>
+          <th>Статус</th>
+        </tr>
+      </thead>
+      <tbody id="tableTrades">
+        <tr><td colspan="12" class="empty">Загрузите trades.json с сервера</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+let chartEquity, chartPnl;
+let trades = [], stateData = null;
+
+// ---- Загрузка файлов ---- //
+function loadFile(event, type) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const data = JSON.parse(e.target.result);
+      if (type === 'trades') { trades = data; }
+      else { stateData = data; }
+      render();
+    } catch(err) {
+      alert('Ошибка парсинга JSON: ' + err.message);
+    }
+  };
+  reader.readAsText(file);
+}
+
+function loadDemo() {
+  // Генерируем реалистичные демо-данные
+  const symbols = ['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT'];
+  const strategies = ['trend_position','mean_reversion','volatility_breakout'];
+  const now = Date.now();
+  trades = [];
+  let equity = 10000;
+  const snapshots = [];
+
+  for (let i = 80; i >= 0; i--) {
+    const ts = new Date(now - i * 15 * 60000).toISOString();
+    const symbol = symbols[Math.floor(Math.random() * symbols.length)];
+    const side = Math.random() > 0.5 ? 'Buy' : 'Sell';
+    const entry = 100 + Math.random() * 900;
+    const notional = equity * 0.15;
+    const qty = notional / entry;
+    const atr = entry * 0.005;
+    const sl = side === 'Buy' ? entry - atr * 1.5 : entry + atr * 1.5;
+    const tp = side === 'Buy' ? entry + atr * 3 : entry - atr * 3;
+    const pnl = (Math.random() - 0.42) * notional * 0.06;
+    const closePrice = side === 'Buy' ? entry + pnl / qty : entry - pnl / qty;
+
+    if (Math.random() > 0.3) {
+      trades.push({
+        ts, symbol, side, qty: +qty.toFixed(4),
+        entry_price: +entry.toFixed(4),
+        notional: +notional.toFixed(2),
+        sl: +sl.toFixed(4), tp: +tp.toFixed(4),
+        strategy: strategies[Math.floor(Math.random() * strategies.length)],
+        pnl: i > 2 ? +pnl.toFixed(2) : null,
+        close_ts: i > 2 ? new Date(now - i * 15 * 60000 + 8 * 60000).toISOString() : null,
+        close_price: i > 2 ? +closePrice.toFixed(4) : null,
+      });
+      if (i > 2) equity += pnl;
+    }
+    if (i % 5 === 0) snapshots.push({ ts, equity: +equity.toFixed(2) });
+  }
+
+  stateData = {
+    day: new Date().toISOString().slice(0,10),
+    starting_equity: 10000,
+    realized_pnl: +(equity - 10000).toFixed(2),
+    equity_snapshots: snapshots,
+  };
+  render();
+}
+
+// ---- Отрисовка ---- //
+function render() {
+  const closedTrades = trades.filter(t => t.pnl !== null && t.pnl !== undefined);
+  const openTrades   = trades.filter(t => t.pnl === null || t.pnl === undefined);
+  const totalPnl     = closedTrades.reduce((s, t) => s + t.pnl, 0);
+  const wins         = closedTrades.filter(t => t.pnl > 0);
+  const winrate      = closedTrades.length ? (wins.length / closedTrades.length * 100) : 0;
+  const equity       = stateData ? stateData.starting_equity + (stateData.realized_pnl || 0) : null;
+
+  // -- Метрики -- //
+  setEl('metEquity', equity !== null ? '$' + equity.toFixed(2) : '—');
+  setElCls('metEquity', '');
+  if (stateData) {
+    setEl('metEquitySub', `Старт дня: $${stateData.starting_equity.toFixed(2)}`);
+  }
+  const pnlSign = totalPnl >= 0 ? '+' : '';
+  setEl('metPnl', `${pnlSign}$${totalPnl.toFixed(2)}`);
+  setElCls('metPnl', totalPnl >= 0 ? 'green' : 'red');
+  setEl('metPnlSub', `${closedTrades.length} закрытых сделок`);
+
+  setEl('metTrades', trades.length);
+  setEl('metTradesSub', `${openTrades.length} открыто · ${closedTrades.length} закрыто`);
+  setEl('metWinrate', closedTrades.length ? winrate.toFixed(1) + '%' : '—');
+  setElCls('metWinrate', winrate >= 50 ? 'green' : 'red');
+  const avgWin  = wins.length ? wins.reduce((s,t)=>s+t.pnl,0)/wins.length : 0;
+  const avgLoss = closedTrades.filter(t=>t.pnl<=0).length
+    ? closedTrades.filter(t=>t.pnl<=0).reduce((s,t)=>s+t.pnl,0)/closedTrades.filter(t=>t.pnl<=0).length : 0;
+  setEl('metWinrateSub', `Avg W: $${avgWin.toFixed(2)} / L: $${avgLoss.toFixed(2)}`);
+
+  // Статус
+  const hasData = trades.length > 0 || stateData;
+  document.getElementById('statusDot').style.background = hasData ? 'var(--green)' : 'var(--muted)';
+  setEl('statusText', hasData ? 'Данные загружены' : 'Нет данных');
+  setEl('lastUpdate', hasData ? 'Обновлено: ' + new Date().toLocaleTimeString('ru') : '');
+
+  renderEquityChart();
+  renderPnlChart(closedTrades);
+  renderStrategyTable(closedTrades);
+  renderSymbolTable(closedTrades);
+  renderTradesTable(trades);
+}
+
+function renderEquityChart() {
+  const ctx = document.getElementById('chartEquity').getContext('2d');
+  let labels = [], values = [];
+
+  if (stateData && stateData.equity_snapshots && stateData.equity_snapshots.length > 0) {
+    stateData.equity_snapshots.forEach(s => {
+      labels.push(new Date(s.ts).toLocaleTimeString('ru', {hour:'2-digit',minute:'2-digit'}));
+      values.push(s.equity);
+    });
+  } else if (trades.length > 0) {
+    // Строим кривую из сделок если нет снимков
+    let eq = stateData ? stateData.starting_equity : 10000;
+    const closed = [...trades].filter(t=>t.pnl!==null).sort((a,b)=>a.ts.localeCompare(b.ts));
+    labels.push('Старт'); values.push(eq);
+    closed.forEach(t => {
+      eq += t.pnl;
+      labels.push(new Date(t.close_ts).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'}));
+      values.push(+eq.toFixed(2));
+    });
+  }
+
+  if (chartEquity) chartEquity.destroy();
+  if (values.length < 2) return;
+
+  const startEq = values[0];
+  chartEquity = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        data: values,
+        borderColor: values[values.length-1] >= startEq ? '#22c55e' : '#ef4444',
+        backgroundColor: values[values.length-1] >= startEq
+          ? 'rgba(34,197,94,0.05)' : 'rgba(239,68,68,0.05)',
+        borderWidth: 2, pointRadius: 0, fill: true, tension: 0.3,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color:'#64748b', maxTicksLimit: 8, font:{size:10} }, grid:{color:'#1e2330'} },
+        y: { ticks: { color:'#64748b', font:{size:10}, callback: v=>'$'+v.toFixed(0) }, grid:{color:'#1e2330'} },
+      }
+    }
+  });
+}
+
+function renderPnlChart(closedTrades) {
+  const ctx = document.getElementById('chartPnl').getContext('2d');
+  const sorted = [...closedTrades].sort((a,b)=>a.ts.localeCompare(b.ts));
+  if (chartPnl) chartPnl.destroy();
+  if (sorted.length === 0) return;
+
+  chartPnl = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: sorted.map(t => t.symbol.replace('USDT','')),
+      datasets: [{
+        data: sorted.map(t => t.pnl),
+        backgroundColor: sorted.map(t => t.pnl >= 0 ? 'rgba(34,197,94,0.7)' : 'rgba(239,68,68,0.7)'),
+        borderRadius: 3,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color:'#64748b', font:{size:10} }, grid:{display:false} },
+        y: { ticks: { color:'#64748b', font:{size:10}, callback: v=>'$'+v.toFixed(2) }, grid:{color:'#1e2330'} },
+      }
+    }
+  });
+}
+
+function renderStrategyTable(closedTrades) {
+  const map = {};
+  closedTrades.forEach(t => {
+    if (!map[t.strategy]) map[t.strategy] = { trades:0, wins:0, pnl:0 };
+    map[t.strategy].trades++;
+    if (t.pnl > 0) map[t.strategy].wins++;
+    map[t.strategy].pnl += t.pnl;
+  });
+  const rows = Object.entries(map).sort((a,b) => b[1].pnl - a[1].pnl);
+  const tb = document.querySelector('#tableStrategies tbody');
+  if (!rows.length) { tb.innerHTML = '<tr><td class="empty">Нет закрытых сделок</td></tr>'; return; }
+  tb.innerHTML = `<tr>
+    <th style="color:var(--muted);font-size:10px;padding:6px">Стратегия</th>
+    <th style="color:var(--muted);font-size:10px;padding:6px">Сделок</th>
+    <th style="color:var(--muted);font-size:10px;padding:6px">WR%</th>
+    <th style="color:var(--muted);font-size:10px;padding:6px">PnL</th>
+  </tr>` + rows.map(([name, d]) => {
+    const wr = (d.wins/d.trades*100).toFixed(0);
+    const pnlCls = d.pnl >= 0 ? 'green' : 'red';
+    return `<tr>
+      <td>${name}</td>
+      <td>${d.trades}</td>
+      <td class="${wr>=50?'green':'red'}">${wr}%</td>
+      <td class="${pnlCls}">${d.pnl>=0?'+':''}$${d.pnl.toFixed(2)}</td>
+    </tr>`;
+  }).join('');
+}
+
+function renderSymbolTable(closedTrades) {
+  const map = {};
+  closedTrades.forEach(t => {
+    const s = t.symbol.replace('USDT','');
+    if (!map[s]) map[s] = { trades:0, wins:0, pnl:0 };
+    map[s].trades++;
+    if (t.pnl > 0) map[s].wins++;
+    map[s].pnl += t.pnl;
+  });
+  const rows = Object.entries(map).sort((a,b) => b[1].pnl - a[1].pnl);
+  const tb = document.querySelector('#tableSymbols tbody');
+  if (!rows.length) { tb.innerHTML = '<tr><td class="empty">Нет закрытых сделок</td></tr>'; return; }
+  tb.innerHTML = `<tr>
+    <th style="color:var(--muted);font-size:10px;padding:6px">Пара</th>
+    <th style="color:var(--muted);font-size:10px;padding:6px">Сделок</th>
+    <th style="color:var(--muted);font-size:10px;padding:6px">WR%</th>
+    <th style="color:var(--muted);font-size:10px;padding:6px">PnL</th>
+  </tr>` + rows.map(([sym, d]) => {
+    const wr = (d.wins/d.trades*100).toFixed(0);
+    const pnlCls = d.pnl >= 0 ? 'green' : 'red';
+    return `<tr>
+      <td><strong>${sym}</strong></td>
+      <td>${d.trades}</td>
+      <td class="${wr>=50?'green':'red'}">${wr}%</td>
+      <td class="${pnlCls}">${d.pnl>=0?'+':''}$${d.pnl.toFixed(2)}</td>
+    </tr>`;
+  }).join('');
+}
+
+function renderTradesTable(trades) {
+  const sorted = [...trades].sort((a,b) => b.ts.localeCompare(a.ts));
+  setEl('tradesCount', sorted.length + ' записей');
+  const tb = document.getElementById('tableTrades');
+  if (!sorted.length) {
+    tb.innerHTML = '<tr><td colspan="12" class="empty">Загрузите trades.json с сервера</td></tr>';
+    return;
+  }
+  tb.innerHTML = sorted.slice(0, 200).map(t => {
+    const isOpen = t.pnl === null || t.pnl === undefined;
+    const pnlStr = isOpen ? '—' : `${t.pnl>=0?'+':''}$${t.pnl.toFixed(2)}`;
+    const pnlCls = isOpen ? '' : t.pnl>=0 ? 'green' : 'red';
+    const dt = new Date(t.ts).toLocaleString('ru',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+    return `<tr>
+      <td>${dt}</td>
+      <td><strong>${t.symbol.replace('USDT','')}</strong></td>
+      <td><span class="badge ${t.side==='Buy'?'badge-buy':'badge-sell'}">${t.side==='Buy'?'LONG':'SHORT'}</span></td>
+      <td style="color:var(--muted)">${t.strategy||'—'}</td>
+      <td>${(+t.qty).toFixed(4)}</td>
+      <td>$${(+t.entry_price).toFixed(4)}</td>
+      <td>${t.close_price ? '$'+(+t.close_price).toFixed(4) : '—'}</td>
+      <td>$${(+t.notional).toFixed(2)}</td>
+      <td class="red">$${(+t.sl).toFixed(4)}</td>
+      <td class="green">$${(+t.tp).toFixed(4)}</td>
+      <td class="${pnlCls}">${pnlStr}</td>
+      <td>${isOpen ? '<span class="badge badge-open">OPEN</span>' : '✓'}</td>
+    </tr>`;
+  }).join('');
+}
+
+function setEl(id, val) { const el=document.getElementById(id); if(el) el.textContent=val; }
+function setElCls(id, cls) { const el=document.getElementById(id); if(el) el.className='card-value '+cls; }
+</script>
+</body>
+</html>
